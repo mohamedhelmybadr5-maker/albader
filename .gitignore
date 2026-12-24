@@ -6,5 +6,5 @@ flutter_app/.packages
 flutter_app/assets/web/
 .DS_Store
 *.log
-data/
+/data/
 *.tar.gz
