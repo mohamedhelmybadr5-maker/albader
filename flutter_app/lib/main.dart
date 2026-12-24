@@ -124,6 +124,17 @@ class _BadrHomeState extends State<BadrHome> {
                     isInspectable: false,
                   ),
                   onWebViewCreated: (controller) => _web = controller,
+                  onReceivedError: (controller, request, error) async {
+                    // if the local server cannot serve the page, fall back to the bundled assets
+                    final url = request.url.toString();
+                    if (url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1')) {
+                      await controller.loadUrl(
+                        urlRequest: URLRequest(
+                          url: WebUri('file:///android_asset/flutter_assets/assets/web/index.html'),
+                        ),
+                      );
+                    }
+                  },
                 ),
         ),
       ),
