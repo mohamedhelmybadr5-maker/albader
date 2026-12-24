@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=5">
+<title>البدر</title>
+<meta name="description" content="البدر - قرآن كريم وأذكار وحديث وتسبيح ومواقيت الصلاة، يعمل بدون إنترنت">
+<meta name="theme-color" content="#0b1412">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="البدر">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div id="boot" class="boot">
+  <div class="boot-mark">البدر</div>
+  <div class="boot-bar"><span id="bootFill"></span></div>
+  <div class="boot-note" id="bootNote">جارٍ تجهيز المصحف والأذكار…</div>
+</div>
+
+<div id="app" hidden>
+  <header id="bar" class="bar">
+    <button id="backBtn" class="iconbtn" aria-label="رجوع" hidden></button>
+    <h1 id="barTitle">البدر</h1>
+    <button id="barAction" class="iconbtn" aria-label="خيارات" hidden></button>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <nav id="tabs" class="tabs">
+    <button data-go="#/home" class="tab on"><span class="ti" data-icon="home"></span><span>الرئيسية</span></button>
+    <button data-go="#/quran" class="tab"><span class="ti" data-icon="book"></span><span>القرآن</span></button>
+    <button data-go="#/adhkar" class="tab"><span class="ti" data-icon="beads"></span><span>الأذكار</span></button>
+    <button data-go="#/hadith" class="tab"><span class="ti" data-icon="list"></span><span>الحديث</span></button>
+    <button data-go="#/more" class="tab"><span class="ti" data-icon="dots"></span><span>المزيد</span></button>
+  </nav>
+</div>
+
+<div id="sheet" class="sheet" hidden><div class="sheet-card" id="sheetCard"></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="./js/core.js"></script>
+<script src="./js/ui.js"></script>
+<script src="./js/home.js"></script>
+<script src="./js/quran.js"></script>
+<script src="./js/adhkar.js"></script>
+<script src="./js/hadith.js"></script>
+<script src="./js/more.js"></script>
+<script src="./js/boot.js"></script>
+</body>
+</html>
