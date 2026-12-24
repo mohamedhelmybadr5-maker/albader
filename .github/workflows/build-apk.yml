@@ -18,6 +18,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: stable
           cache: true
 
@@ -38,6 +39,14 @@ jobs:
       - name: تنزيل الحزم
         working-directory: flutter_app
         run: flutter pub get
+
+      - name: ترقيع توافق Gradle في إضافة WebView
+        run: |
+          for d in ~/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*; do
+            if [ -f "$d/android/build.gradle" ]; then
+              sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$d/android/build.gradle" || true
+            fi
+          done
 
       - name: توليد أيقونة التطبيق
         working-directory: flutter_app
