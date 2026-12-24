@@ -28,13 +28,36 @@ jobs:
           cp -r app/. flutter_app/assets/web/
           rm -f flutter_app/assets/web/sw.js
 
-      - name: توليد مجلد أندرويد
+      - name: توليد مجلد أندرويد وإعداد الشبكة والأيقونة
         working-directory: flutter_app
         run: |
           flutter create --platforms=android --org com.mohamedbadr --project-name albader /tmp/gen
           cp -r /tmp/gen/android ./android
-          sed -i 's/android:label="albader"/android:label="البدر"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml || true
+          python3 - <<'PY'
+          import pathlib
+          m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = m.read_text()
+          s = s.replace('android:label="albader"', 'android:label="البدر"')
+          if 'networkSecurityConfig' not in s:
+              s = s.replace('<application',
+                  '<application\n        android:networkSecurityConfig="@xml/network_security_config"\n        android:usesCleartextTraffic="false"', 1)
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application',
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          m.write_text(s)
+          xml = pathlib.Path('android/app/src/main/res/xml')
+          xml.mkdir(parents=True, exist_ok=True)
+          (xml / 'network_security_config.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+              <base-config cleartextTrafficPermitted="false" />
+              <domain-config cleartextTrafficPermitted="true">
+                  <domain includeSubdomains="false">localhost</domain>
+                  <domain includeSubdomains="false">127.0.0.1</domain>
+              </domain-config>
+          </network-security-config>
+          ''')
+          print(m.read_text())
+          PY
 
       - name: تنزيل الحزم
         working-directory: flutter_app
@@ -44,7 +67,7 @@ jobs:
         run: |
           for d in ~/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*; do
             if [ -f "$d/android/build.gradle" ]; then
-              sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$d/android/build.gradle" || true
+              sed -i "s/proguard-android\\.txt/proguard-android-optimize.txt/g" "$d/android/build.gradle" || true
             fi
           done
 
@@ -61,3 +84,29 @@ jobs:
           name: albader-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: التحقق على محاكي أندرويد 11
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -e
+            adb install -r flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            adb shell am start -W -n com.mohamedbadr.albader/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > /tmp/app-screen.png
+            adb logcat -d > /tmp/logcat.txt || true
+            echo "--- focus"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+            echo "--- errors"; grep -iE "cleartext|ERR_|crash|FATAL" /tmp/logcat.txt | head -20 || true
+            if grep -qi "CLEARTEXT_NOT_PERMITTED" /tmp/logcat.txt; then echo "CLEARTEXT BLOCKED"; exit 1; fi
+            if grep -qi "FATAL EXCEPTION" /tmp/logcat.txt; then echo "APP CRASHED"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: albader-screenshot
+          path: /tmp/app-screen.png
+          if-no-files-found: warn
