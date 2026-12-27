@@ -200,7 +200,7 @@
         if (NATIVE) {
           const dur = A.nativeDur || 0;
           nativeCall('seek', Math.round((e.target.value / 1000) * dur * 1000));
-        } else if (A.el && A.el.duration) {
+        } else if (A.el && isFinite(A.el.duration) && A.el.duration > 0) {
           A.el.currentTime = (e.target.value / 1000) * A.el.duration;
         }
       }
@@ -208,6 +208,8 @@
     return bar;
   }
 
+  /* مدد التلاوة بالثواني (من المصدر الأصلي) — تُستخدم إن لم يبلّغ المتصفح عن المدة */
+  var DURS = [52,7576,4725,4797,3781,4350,4995,1838,3625,2713,2786,2525,1231,1227,955,2544,1997,2010,1283,1628,1585,1772,1500,1841,1102,1847,1572,1904,1285,1171,715,524,1757,1143,1057,1060,1464,1070,1630,1582,1160,1170,1228,591,650,957,738,722,515,560,545,485,461,483,679,717,823,613,627,451,293,214,258,325,361,372,455,456,406,318,281,335,244,324,212,315,299,292,256,220,158,137,310,160,198,100,108,134,213,120,84,112,65,43,65,95,45,126,60,70,63,63,27,58,49,43,58,25,54,35,42,22,33,50];
   function paint() {
     const bar = ensureBar();
     if (!A.cur) { bar.hidden = true; return; }
@@ -215,7 +217,7 @@
     const su = B.surah(A.cur);
     let dur = 0, cur = 0;
     if (NATIVE) { dur = A.nativeDur || 0; cur = A.nativePos || 0; }
-    else { const el = audioEl(); dur = el.duration || 0; cur = el.currentTime || 0; }
+    else { const el = audioEl(); dur = el.duration || 0; cur = el.currentTime || 0; if (!isFinite(dur) || dur <= 0) dur = DURS[A.cur - 1] || 0; }
     const pct = dur ? (cur / dur) * 1000 : 0;
     bar.innerHTML =
       '<div class="player-row">' +
