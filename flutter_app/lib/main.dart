@@ -204,6 +204,7 @@ class _BadrShellState extends State<BadrShell> {
                   isInspectable: false,
                   allowFileAccess: false,
                   allowContentAccess: false,
+                  geolocationEnabled: true,
                 ),
                 onWebViewCreated: (controller) {
                   _web = controller;

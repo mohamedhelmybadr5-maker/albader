@@ -76,7 +76,8 @@ jobs:
           s = re.sub(r'\s*<uses-permission android:name="android.permission.INTERNET"\s*/>', '', s)
           if 'xmlns:tools' not in s:
               s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
-          extra = ('\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+          extra = ('\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n'
+                   '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
                    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
                    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n')
           if 'WAKE_LOCK' not in s:

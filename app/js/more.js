@@ -138,18 +138,22 @@
   }
   function useGps() {
     if (!navigator.geolocation) { UI.toast('الجهاز لا يدعم تحديد الموقع'); return; }
-    UI.toast('جارٍ تحديد موقعك…');
-    navigator.geolocation.getCurrentPosition(pos => {
-      const lat = pos.coords.latitude, lon = pos.coords.longitude;
-      let best = null, bestD = 1e9;
-      for (const c of B.S.cities) {
-        const d = Math.abs(c[3] - lat) + Math.abs(c[4] - lon);
-        if (d < bestD) { bestD = d; best = c; }
-      }
-      UI.saveSettings({ city: { name: best ? best[2] : 'موقعي', cc: best ? best[0] : '', lat, lon } });
-      UI.toast('تم تحديد موقعك');
-      UI.render();
-    }, () => UI.toast('تعذر تحديد الموقع، اختر المدينة يدويًا'), { timeout: 12000, maximumAge: 600000 });
+    UI.confirmSheet('السماح بالوصول إلى موقعك؟',
+      'يُستخدم موقعك التقريبي لاختيار أقرب مدينة وحساب مواقيت الصلاة واتجاه القبلة على جهازك. لا يُرسل موقعك إلى أي مكان. وإن رفضت، يمكنك اختيار المدينة يدويًا.',
+      'متابعة', () => {
+        UI.toast('جارٍ تحديد موقعك…');
+        navigator.geolocation.getCurrentPosition(pos => {
+          const lat = pos.coords.latitude, lon = pos.coords.longitude;
+          let best = null, bestD = 1e9;
+          for (const c of B.S.cities) {
+            const d = Math.abs(c[3] - lat) + Math.abs(c[4] - lon);
+            if (d < bestD) { bestD = d; best = c; }
+          }
+          UI.saveSettings({ city: { name: best ? best[2] : 'موقعي', cc: best ? best[0] : '', lat, lon } });
+          UI.toast('تم تحديد موقعك');
+          UI.render();
+        }, () => UI.toast('تعذر تحديد الموقع، اختر المدينة يدويًا'), { timeout: 12000, maximumAge: 600000 });
+      });
   }
 
   /* ---------- city picker ---------- */
@@ -308,12 +312,18 @@
       '<br>• الحديث: الأربعون النووية، صحيح البخاري، صحيح مسلم.' +
       '<br>• أسماء الله الحسنى: سعيد بن علي بن وهف القحطاني.' +
       '<br>• إحداثيات المدن: GeoNames.' +
+      '<br>• التلاوة: مشاري راشد العفاسي (توزيع مجاني مع الإسناد، والتسجيل ملك القارئ).' +
       '<br>• الخطوط: Amiri Quran و Cairo (رخصة OFL).' +
       '</div></div>' +
       '<div class="card"><b>ملاحظات</b><div class="credit" style="margin-top:8px">' +
       'المواقيت تُحسب على الجهاز بمعادلات فلكية، وقد تختلف دقائق عن تقويم مسجدك. تحقّق دائمًا من أذان المسجد.' +
       '<br>تنبيهات الأذكار تعمل والتطبيق مفتوح أو في الخلفية القريبة؛ لا يعتمد التطبيق على خادم أو إنترنت.' +
       '</div></div>' +
-      '<div class="credit" style="text-align:center;margin-top:14px">الإصدار ١.٠</div>';
+      '<div class="card"><b>الأذونات</b><div class="credit" style="margin-top:8px">' +
+      '• الموقع التقريبي: لتحديد أقرب مدينة لمواقيت الصلاة والقبلة، ويُطلب عند الضغط على «موقعي الحالي» فقط. لا يخرج موقعك من جهازك.' +
+      '<br>• منع السكون والتشغيل في المقدمة (WAKE_LOCK / FOREGROUND_SERVICE / MEDIA_PLAYBACK): لاستمرار التلاوة والشاشة مغلقة، مع إشعار ظاهر في شريط الإشعارات.' +
+      '<br>• لا يوجد إذن إنترنت: التطبيق لا يتصل بأي خادم، وكل الملفات داخله.' +
+      '</div></div>' +
+      '<div class="credit" style="text-align:center;margin-top:14px">الإصدار ١.١</div>';
   };
 })(window);
