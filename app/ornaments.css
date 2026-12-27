@@ -9,9 +9,13 @@ body::before{
 /* رأس السورة: ميدالية نجمة ثمانية */
 .surah-head{position:relative;overflow:hidden}
 .surah-head:before{
-  content:'';position:absolute;left:50%;top:10px;width:160px;height:160px;margin-left:-80px;
+  content:'';position:absolute;left:50%;top:50%;width:126px;height:126px;margin:-63px 0 0 -63px;
   background:url('./icons/orn-star8.svg') center/contain no-repeat;
-  opacity:.13;pointer-events:none;
+  opacity:.1;pointer-events:none;
+}
+.surah-head:after{
+  content:'';position:absolute;left:14%;right:14%;bottom:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(200,168,98,.5),transparent);
 }
 .surah-head h2,.surah-head .meta{position:relative}
 

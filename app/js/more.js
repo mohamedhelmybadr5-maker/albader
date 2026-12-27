@@ -186,6 +186,8 @@
     const s = UI.settings();
     const qb = B.qiblaBearing(s.city.lat, s.city.lon);
     const dist = B.distanceToKaaba(s.city.lat, s.city.lon);
+    const decl = B.declination(s.city.lat, s.city.lon);
+    const declTxt = (decl >= 0 ? '+' : '−') + AR(Math.abs(decl).toFixed(1)) + '°';
     UI.view.innerHTML =
       '<div class="card" style="text-align:center">' +
       '<div class="small muted">' + B.esc(s.city.name) + '</div>' +
@@ -194,12 +196,34 @@
       '<div class="needle-line"></div><div class="needle-tip">' + UI.icon('kaaba') + '</div></div>' +
       '<div class="north-mark">ش</div><div class="center-dot"></div></div>' +
       '<div style="font-size:26px;font-weight:700" class="gold" id="deg">' + AR(Math.round(qb)) + '°</div>' +
-      '<div class="small muted">من الشمال الحقيقي · المسافة إلى مكة ' + AR(dist) + ' كم</div>' +
+      '<div class="small muted" id="deglbl">من الشمال الحقيقي · المسافة إلى مكة ' + AR(dist) + ' كم</div>' +
       '<button class="btn wide gold" id="start" style="margin-top:14px">تشغيل البوصلة</button>' +
       '<div class="tiny muted" id="hint" style="margin-top:10px">وجّه أعلى الهاتف نحو الشمال ثم اتبع السهم.</div></div>' +
-      '<div class="credit" style="margin-top:12px">يُحسب الاتجاه رياضيًا من إحداثيات مدينتك، ويعمل دون إنترنت. دقة البوصلة تعتمد على حساس الجهاز؛ إن ظهر انحراف فابتعد عن المعادن والأجهزة.</div>';
-    const needle = UI.view.querySelector('#needle'), degEl = UI.view.querySelector('#deg');
-    let handler = null;
+      '<div class="card small"><div class="spread"><span>اتجاه القبلة من الشمال الحقيقي</span><b class="gold">' + AR(qb.toFixed(1)) + '°</b></div>' +
+      '<div class="spread" style="margin-top:6px"><span>انحراف الشمال المغناطيسي في ' + B.esc(s.city.name) + '</span><b class="gold">' + declTxt + '</b></div>' +
+      '<div class="spread" style="margin-top:6px"><span>اتجاه القبلة على البوصلة المغناطيسية</span><b class="gold">' + AR(B.fixAngle(qb - decl).toFixed(1)) + '°</b></div></div>' +
+      '<div class="credit" style="margin-top:12px">الاتجاه محسوب رياضيًا (دائرة عظمى) من إحداثيات مدينتك، ومصحّح بانحراف الشمال المغناطيسي لنموذج WMM 2026، ويعمل دون إنترنت. دقة البوصلة تعتمد على حساس الجهاز؛ ابتعد عن المعادن والأجهزة، وحرّك الهاتف على شكل ∞ إن ظهر انحراف.</div>';
+    const needle = UI.view.querySelector('#needle'), degEl = UI.view.querySelector('#deg'), lbl = UI.view.querySelector('#deglbl');
+    let handler = null, gotAbsolute = false, raf = 0, last = null, has = false;
+    const paint = () => {
+      raf = 0;
+      if (!has) return;
+      const trueHeading = B.fixAngle(last + decl);       /* قراءة مغناطيسية + الانحراف = الشمال الحقيقي */
+      const rot = B.fixAngle(qb - trueHeading);
+      needle.style.transform = 'rotate(' + rot + 'deg)';
+      degEl.textContent = AR(Math.round(rot)) + '°';
+      lbl.textContent = 'دوران السهم من أعلى الشاشة · الشمال الحقيقي';
+    };
+    const onOrient = ev => {
+      if (ev.absolute) gotAbsolute = true;
+      else if (gotAbsolute) return;                     /* تجاهل الأحداث النسبية إن توفّر المطلق */
+      let heading = null;
+      if (ev.webkitCompassHeading != null) heading = ev.webkitCompassHeading;
+      else if (ev.alpha != null) heading = B.compassHeading(ev.alpha, ev.beta || 0, ev.gamma || 0, (screen.orientation && screen.orientation.angle) || window.orientation || 0);
+      if (heading == null) return;
+      last = heading; has = true;
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
     const start = async () => {
       try {
         if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
@@ -207,20 +231,15 @@
           if (r !== 'granted') { UI.toast('لم يُسمح باستخدام البوصلة'); return; }
         }
       } catch (e) { }
-      if (handler) window.removeEventListener('deviceorientationabsolute', handler), window.removeEventListener('deviceorientation', handler);
-      handler = ev => {
-        let heading = null;
-        if (ev.webkitCompassHeading != null) heading = ev.webkitCompassHeading;
-        else if (ev.alpha != null) heading = 360 - ev.alpha;
-        if (heading == null) return;
-        const rot = (qb - heading + 360) % 360;
-        needle.style.transform = 'rotate(' + rot + 'deg)';
-        degEl.textContent = AR(Math.round(rot)) + '°';
-      };
+      if (handler) { window.removeEventListener('deviceorientationabsolute', handler, true); window.removeEventListener('deviceorientation', handler, true); }
+      handler = onOrient;
       window.addEventListener('deviceorientationabsolute', handler, true);
       window.addEventListener('deviceorientation', handler, true);
       UI.view.querySelector('#start').hidden = true;
       UI.view.querySelector('#hint').textContent = 'حرّك الهاتف على شكل ∞ لمعايرة البوصلة إن لزم.';
+      setTimeout(() => {
+        if (!has) UI.view.querySelector('#hint').textContent = 'لم يصل قراءة من حساس الاتجاه في هذا الجهاز.';
+      }, 2500);
     };
     UI.view.querySelector('#start').onclick = start;
   };

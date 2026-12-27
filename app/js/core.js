@@ -274,12 +274,43 @@
   const PRAYER_NAMES = { fajr: 'الفجر', sunrise: 'الشروق', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
   /* ---------- qibla ---------- */
-  const KAABA = { lat: 21.4224779, lon: 39.8251832 };
+  const KAABA = { lat: 21.4225, lon: 39.8262 };
   function qiblaBearing(lat, lon) {
     const dL = (KAABA.lon - lon) * D2R;
     const y = Math.sin(dL);
     const x = Math.cos(lat * D2R) * Math.tan(KAABA.lat * D2R) - Math.sin(lat * D2R) * Math.cos(dL);
     return fixAngle(Math.atan2(y, x) * R2D);
+  }
+  /* انحراف الشمال المغناطيسي (WMM 2026.0) — استيفاء ثنائي من شبكة 5 درجات */
+  function declination(lat, lon) {
+    const D = global.BADR_DECL;
+    if (!D || !D.v) return 0;
+    if (!D._n) D._n = D.v.split(',').map(Number);
+    const la = Math.max(D.lat0, Math.min(85, lat));
+    const lo = ((lon + 180) % 360 + 360) % 360 - 180;
+    const fi = (la - D.lat0) / D.step, fj = (lo - D.lon0) / D.step;
+    let i0 = Math.floor(fi), j0 = Math.floor(fj);
+    i0 = Math.max(0, Math.min(D.rows - 1, i0)); j0 = Math.max(0, Math.min(D.cols - 1, j0));
+    const i1 = Math.min(D.rows - 1, i0 + 1), j1 = Math.min(D.cols - 1, j0 + 1);
+    const ti = Math.min(1, Math.max(0, fi - i0)), tj = Math.min(1, Math.max(0, fj - j0));
+    const g = (i, j) => D._n[i * D.cols + j] / 10;
+    return g(i0, j0) * (1 - ti) * (1 - tj) + g(i1, j0) * ti * (1 - tj) + g(i0, j1) * (1 - ti) * tj + g(i1, j1) * ti * tj;
+  }
+  /* اتجاه أعلى الشاشة بالدرجات من الشمال المغناطيسي، من زوايا الجهاز (W3C) */
+  function compassHeading(alpha, beta, gamma, orient) {
+    const a = alpha * D2R, b = beta * D2R, c = gamma * D2R;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(c), sg = Math.sin(c);
+    const Yx = -sa * cb, Yy = ca * cb;                    /* محور أعلى الجهاز */
+    const Xx = ca * cg - sa * sb * sg, Xy = sa * cg + ca * sb * sg;  /* محور يمين الجهاز */
+    let h;
+    const o = fixAngle(orient || 0);
+    if (Math.abs(cb) < 0.25) {          /* الهاتف عمودي: خُذ اتجاه ظهر الجهاز (-z) */
+      h = Math.atan2(-sa * sb, ca * sb);
+    } else if (o === 90) h = Math.atan2(Xx, Xy);
+    else if (o === 180) h = Math.atan2(-Yx, -Yy);
+    else if (o === 270) h = Math.atan2(-Xx, -Xy);
+    else h = Math.atan2(Yx, Yy);
+    return fixAngle(h * R2D);
   }
   function distanceToKaaba(lat, lon) {
     const R = 6371;
@@ -292,7 +323,7 @@
     S, store, normalize, stripDiacritics, arNum, pad2, fmtTime, esc,
     loadAll, surah, verseText, tafsir, globalIndex, juzOf, juzRange, fromGlobal, searchVerses,
     hijri, gregLabel, dayKey, AR_DAYS, AR_MONTHS, HIJRI_MONTHS,
-    prayerTimes, prayerDates, PRAYER_NAMES, METHODS, qiblaBearing, distanceToKaaba, toClock,
+    prayerTimes, prayerDates, PRAYER_NAMES, METHODS, qiblaBearing, distanceToKaaba, declination, compassHeading, fixAngle, toClock,
     fixHour, buzz
   };
 })(window);
