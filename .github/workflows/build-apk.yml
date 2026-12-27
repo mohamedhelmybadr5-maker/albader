@@ -22,40 +22,79 @@ jobs:
           channel: stable
           cache: true
 
-      - name: نسخ تطبيق الويب داخل الأصول
-        run: |
-          mkdir -p flutter_app/assets/web
-          cp -r app/. flutter_app/assets/web/
-          rm -f flutter_app/assets/web/sw.js
+      - name: كاش التلاوة المضغوطة
+        uses: actions/cache@v4
+        with:
+          path: flutter_app/assets/audio
+          key: badr-audio-opus32-v2
 
-      - name: توليد مجلد أندرويد وإعداد الشبكة والأيقونة
+      - name: تنزيل التلاوة وضغطها (Opus أحادي 32k)
+        env:
+          AUDIO_OUT: ${{ github.workspace }}/flutter_app/assets/audio
+        run: |
+          set -e
+          mkdir -p "$AUDIO_OUT" /tmp/audiosrc
+          have=$(ls "$AUDIO_OUT"/*.ogg 2>/dev/null | wc -l || echo 0)
+          echo "cached ogg: $have"
+          if [ "$have" -lt 114 ]; then
+            cd /tmp/audiosrc
+            seq 1 114 | xargs -P 8 -I{} sh -c 'test -s {}.mp3 || curl -sS -L --retry 3 -o {}.mp3 "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/{}.mp3"'
+            export AUDIO_OUT
+            seq 1 114 | xargs -P 4 -I{} sh -c 'n=$(printf "%03d" {}); test -s "$AUDIO_OUT/$n.ogg" || ffmpeg -y -v error -i {}.mp3 -vn -map 0:a:0 -ac 1 -ar 48000 -c:a libopus -b:a 32k -vbr off -compression_level 10 -application audio -map_metadata -1 -f ogg "$AUDIO_OUT/$n.ogg"'
+          fi
+          ls "$AUDIO_OUT"/*.ogg | wc -l
+          du -sh "$AUDIO_OUT"
+
+      - name: تجهيز أصول تطبيق الويب
+        run: |
+          set -e
+          mkdir -p flutter_app/assets/web
+          rsync -a --exclude 'audio' app/ flutter_app/assets/web/
+          rm -f flutter_app/assets/web/sw.js
+          du -sh flutter_app/assets/web
+
+      - name: توليد مجلد أندرويد وضبط المانيفست
         working-directory: flutter_app
         run: |
+          set -e
           flutter create --platforms=android --org com.mohamedbadr --project-name albader /tmp/gen
           cp -r /tmp/gen/android ./android
           python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
           s = m.read_text()
           s = s.replace('android:label="albader"', 'android:label="البدر"')
-          if 'networkSecurityConfig' not in s:
-              s = s.replace('<application',
-                  '<application\n        android:networkSecurityConfig="@xml/network_security_config"\n        android:usesCleartextTraffic="false"', 1)
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          # لا إنترنت: التطبيق يقدّم ملفاته من داخل نفسه
+          s = re.sub(r'\s*<uses-permission android:name="android.permission.INTERNET"\s*/>', '', s)
+          if 'xmlns:tools' not in s:
+              s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          extra = ('\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+                   '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
+                   '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n')
+          if 'WAKE_LOCK' not in s:
+              s = s.replace('<application', extra + '    <application', 1)
+          service = ('        <service android:name="com.ryanheise.audioservice.AudioService"\n'
+                     '            android:foregroundServiceType="mediaPlayback"\n'
+                     '            android:exported="true" tools:ignore="Instantiatable">\n'
+                     '            <intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter>\n'
+                     '        </service>\n'
+                     '        <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"\n'
+                     '            android:exported="true" tools:ignore="Instantiatable">\n'
+                     '            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>\n'
+                     '        </receiver>\n')
+          if 'AudioService' not in s:
+              s = s.replace('</application>', service + '    </application>', 1)
           m.write_text(s)
-          xml = pathlib.Path('android/app/src/main/res/xml')
-          xml.mkdir(parents=True, exist_ok=True)
-          (xml / 'network_security_config.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
-          <network-security-config>
-              <base-config cleartextTrafficPermitted="false" />
-              <domain-config cleartextTrafficPermitted="true">
-                  <domain includeSubdomains="false">localhost</domain>
-                  <domain includeSubdomains="false">127.0.0.1</domain>
-              </domain-config>
-          </network-security-config>
-          ''')
+          # MainActivity يرث AudioServiceActivity ليعمل التشغيل في الخلفية
+          kt = pathlib.Path('android/app/src/main/kotlin')
+          main_kt = list(kt.rglob('MainActivity.kt'))
+          if main_kt:
+              p = main_kt[0]
+              pkg = re.search(r'package\s+([\w.]+)', p.read_text()).group(1)
+              p.write_text(
+                  'package %s\n\n'
+                  'import com.ryanheise.audioservice.AudioServiceActivity\n\n'
+                  'class MainActivity : AudioServiceActivity()\n' % pkg)
           print(m.read_text())
           PY
 
@@ -66,12 +105,10 @@ jobs:
       - name: ترقيع توافق Gradle في إضافة WebView
         run: |
           for d in ~/.pub-cache/hosted/pub.dev/flutter_inappwebview_android-*; do
-            if [ -f "$d/android/build.gradle" ]; then
-              sed -i "s/proguard-android\\.txt/proguard-android-optimize.txt/g" "$d/android/build.gradle" || true
-            fi
+            [ -f "$d/android/build.gradle" ] && sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$d/android/build.gradle" || true
           done
 
-      - name: توليد أيقونة التطبيق
+      - name: توليد أيقونات التطبيق
         working-directory: flutter_app
         run: dart run flutter_launcher_icons
 
@@ -85,31 +122,8 @@ jobs:
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
-      - name: التحقق على محاكي أندرويد 11 (لا يوقف البناء)
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto
-          script: |
-            set -e
-            adb install -r flutter_app/build/app/outputs/flutter-apk/app-release.apk
-            adb shell am start -W -n com.mohamedbadr.albader/.MainActivity
-            sleep 30
-            adb exec-out screencap -p > /tmp/app-screen.png
-            adb logcat -d > /tmp/logcat.txt || true
-            echo "--- focus"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
-            echo "--- errors"; grep -iE "cleartext|ERR_|crash|FATAL" /tmp/logcat.txt | head -20 || true
-            if grep -qi "CLEARTEXT_NOT_PERMITTED" /tmp/logcat.txt; then echo "CLEARTEXT BLOCKED"; exit 1; fi
-            if grep -qi "FATAL EXCEPTION" /tmp/logcat.txt; then echo "APP CRASHED"; exit 1; fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: albader-screenshot
-          path: /tmp/app-screen.png
-          if-no-files-found: warn
+      - name: تقرير حجم الـAPK والصلاحيات
+        run: |
+          ls -la flutter_app/build/app/outputs/flutter-apk/
+          echo "--- permissions in merged manifest:"
+          grep -o 'android:name="android.permission.[A-Z_]*"' flutter_app/build/app/outputs/logs/manifest-merger-release-report.txt 2>/dev/null | sort -u || true

@@ -3,6 +3,26 @@
   'use strict';
   const B = global.B, UI = global.UI;
 
+  const NATIVE = !!(window.flutter_inappwebview && window.flutter_inappwebview.callHandler);
+
+  function nativeCall(op, n) {
+    try { window.flutter_inappwebview.callHandler('badrAudio', { op: op, n: n || 0 }); } catch (e) { }
+  }
+  window.BADR_NATIVE = function (st) {
+    A.cur = st.cur || A.cur;
+    A.playing = !!st.playing;
+    A.nativePos = (st.position || 0) / 1000;
+    A.nativeDur = (st.duration || 0) / 1000;
+    if (st.repeat !== undefined) A.repeat = !!st.repeat;
+    if (A.cur) savePos(A.cur, A.nativePos);
+    paint();
+  };
+  window.BADR_AUDIO_ERROR = function (msg) {
+    UI.toast('تعذر تشغيل التلاوة');
+    A.playing = false;
+    paint();
+  };
+
   const A = {
     el: null,
     bar: null,
@@ -50,6 +70,13 @@
   }
 
   function play(n, startAt) {
+    if (NATIVE) {
+      A.cur = n;
+      UI.saveSettings({ lastAudio: n });
+      nativeCall('play', n);
+      paint();
+      return;
+    }
     const el = audioEl();
     const su = B.surah(n);
     if (!su) return;
@@ -77,12 +104,18 @@
   }
 
   function toggle() {
+    if (NATIVE) {
+      if (!A.cur) { UI.go('#/listen'); return; }
+      nativeCall(A.playing ? 'pause' : 'resume');
+      return;
+    }
     const el = audioEl();
     if (!A.cur) { UI.go('#/listen'); return; }
     if (el.paused) play(A.cur); else el.pause();
   }
 
   function stop() {
+    if (NATIVE) { nativeCall('stop'); A.playing = false; paint(); return; }
     const el = audioEl();
     savePos(A.cur, el.currentTime);
     el.pause();
@@ -91,10 +124,12 @@
   }
 
   function next() {
+    if (NATIVE) { nativeCall('next'); return; }
     const n = A.cur < 114 ? A.cur + 1 : 1;
     play(n, 0);
   }
   function prev() {
+    if (NATIVE) { nativeCall('prev'); return; }
     const n = A.cur > 1 ? A.cur - 1 : 114;
     play(n, 0);
   }
@@ -152,13 +187,22 @@
       if (act === 'toggle') toggle();
       else if (act === 'next') next();
       else if (act === 'prev') prev();
-      else if (act === 'repeat') { A.repeat = !A.repeat; paint(); UI.toast(A.repeat ? 'تكرار السورة: مفعّل' : 'تكرار السورة: متوقف'); }
+      else if (act === 'repeat') {
+        if (NATIVE) { nativeCall('repeat'); }
+        A.repeat = !A.repeat; paint();
+        UI.toast(A.repeat ? 'تكرار السورة: مفعّل' : 'تكرار السورة: متوقف');
+      }
       else if (act === 'close') { stop(); A.cur = 0; paint(); }
       else if (act === 'open') UI.go('#/read/' + A.cur);
     });
     bar.addEventListener('input', e => {
-      if (e.target.id === 'pseek' && A.el && A.el.duration) {
-        A.el.currentTime = (e.target.value / 1000) * A.el.duration;
+      if (e.target.id === 'pseek') {
+        if (NATIVE) {
+          const dur = A.nativeDur || 0;
+          nativeCall('seek', Math.round((e.target.value / 1000) * dur * 1000));
+        } else if (A.el && A.el.duration) {
+          A.el.currentTime = (e.target.value / 1000) * A.el.duration;
+        }
       }
     });
     return bar;
@@ -169,9 +213,9 @@
     if (!A.cur) { bar.hidden = true; return; }
     bar.hidden = false;
     const su = B.surah(A.cur);
-    const el = audioEl();
-    const dur = el.duration || 0;
-    const cur = el.currentTime || 0;
+    let dur = 0, cur = 0;
+    if (NATIVE) { dur = A.nativeDur || 0; cur = A.nativePos || 0; }
+    else { const el = audioEl(); dur = el.duration || 0; cur = el.currentTime || 0; }
     const pct = dur ? (cur / dur) * 1000 : 0;
     bar.innerHTML =
       '<div class="player-row">' +
@@ -189,6 +233,11 @@
   /* ---------- listen page ---------- */
   UI.V.listen = function () {
     UI.setBar('التلاوة', { back: true });
+    if (A.available === false) {
+      UI.view.innerHTML = '<div class="empty">التلاوة الكاملة مضمَّنة في نسخة التطبيق المثبَّتة على الهاتف (APK).<br>' +
+        '<span class="tiny">هذه الصفحة على الويب تحمل النص والتفسير والأذكار بدون ملفات الصوت.</span></div>';
+      return;
+    }
     const last = UI.settings().lastAudio || 0;
     let html = '<div class="card"><div class="spread"><div><div class="tiny muted">القارئ</div>' +
       '<b>مشاري راشد العفاسي</b><div class="small muted">تلاوة مرتّلة كاملة — تعمل بدون إنترنت</div></div>' +
@@ -211,6 +260,16 @@
       UI.go('#/read/' + b.dataset.n);
     });
   };
+
+  /* هل ملفات الصوت موجودة في هذه النسخة؟ (نسخة الويب بدون صوت) */
+  A.available = null;
+  function probe() {
+    if (NATIVE) { A.available = true; return Promise.resolve(true); }
+    return fetch('./audio/001.ogg', { method: 'HEAD' })
+      .then(r => { A.available = r.ok; return r.ok; })
+      .catch(() => { A.available = false; return false; });
+  }
+  window.BADR_AUDIO_PROBE = probe;
 
   global.AUDIO = { play, toggle, stop, next, prev, get cur() { return A.cur; }, get playing() { return A.playing; }, paint };
 })(window);
