@@ -94,6 +94,19 @@ jobs:
           if 'AudioService' not in s:
               s = s.replace('</application>', service + '    </application>', 1)
           m.write_text(s)
+          # تثبيت minSdk و targetSdk صراحةً (Flutter 3.24: 21 و34)
+          import glob
+          for g in glob.glob('android/app/build.gradle*'):
+              gs = pathlib.Path(g).read_text()
+              gs = re.sub(r'minSdk\s*=?\s*flutter\.minSdkVersion', 'minSdk = 21', gs)
+              gs = re.sub(r'targetSdk\s*=?\s*flutter\.targetSdkVersion', 'targetSdk = 34', gs)
+              gs = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 21', gs)
+              gs = re.sub(r'targetSdkVersion\s+flutter\.targetSdkVersion', 'targetSdkVersion 34', gs)
+              pathlib.Path(g).write_text(gs)
+              print('--- ' + g + ' ---')
+              for line in gs.splitlines():
+                  if 'Sdk' in line:
+                      print(line)
           # MainActivity يرث AudioServiceActivity ليعمل التشغيل في الخلفية
           kt = pathlib.Path('android/app/src/main/kotlin')
           main_kt = list(kt.rglob('MainActivity.kt'))
@@ -133,6 +146,18 @@ jobs:
 
       - name: تقرير حجم الـAPK والصلاحيات
         run: |
-          ls -la flutter_app/build/app/outputs/flutter-apk/
-          echo "--- permissions in merged manifest:"
-          grep -o 'android:name="android.permission.[A-Z_]*"' flutter_app/build/app/outputs/logs/manifest-merger-release-report.txt 2>/dev/null | sort -u || true
+          APK=flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          ls -la "$APK"
+          echo "--- الحجم: $(du -h "$APK" | cut -f1)"
+          echo "--- المعماريات:"
+          unzip -l "$APK" | grep -o 'lib/[^/]*/' | sort -u || true
+          echo "--- عدد ملفات الصوت:"
+          unzip -l "$APK" | grep -c 'assets/flutter_assets/assets/audio/.*\.ogg' || true
+          echo "--- طريقة تخزين الصوت:"
+          unzip -v "$APK" | grep 'assets/audio/001.ogg' || true
+          echo "--- الصلاحيات:"
+          unzip -p "$APK" AndroidManifest.xml | strings | grep -o 'android.permission.[A-Z_]*' | sort -u || true
+          echo "--- الأيقونات:"
+          unzip -l "$APK" | grep -o 'res/mipmap[^ ]*' | sed 's#/[^/]*$##' | sort -u || true
+          echo "--- خدمة التشغيل:"
+          unzip -p "$APK" AndroidManifest.xml | strings | grep -i 'mediaPlayback' | sort -u || true
