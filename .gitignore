@@ -8,3 +8,4 @@ flutter_app/assets/web/
 *.log
 /data/
 *.tar.gz
+app/audio/

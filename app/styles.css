@@ -226,3 +226,18 @@ select,input[type=number],input[type=time]{background:var(--surface2);border:1px
 .ic-svg.faved{fill:var(--gold2);stroke:var(--gold2)}
 .tile .ic{display:flex;align-items:center}
 .qtext{padding-bottom:96px}
+
+/* player */
+.player{position:fixed;left:8px;right:8px;bottom:calc(62px + var(--safe-b));z-index:30;
+  background:color-mix(in srgb,var(--surface) 96%,transparent);backdrop-filter:blur(14px);
+  border:1px solid var(--line);border-radius:16px;padding:8px 10px 4px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.player-row{display:flex;align-items:center;gap:6px}
+.pbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--surface2);border:1px solid var(--line);color:var(--gold2);font-size:13px;flex:none}
+.pbtn.sm{width:32px;height:32px;font-size:11px}
+.pbtn.on{background:rgba(200,168,98,.22);border-color:rgba(200,168,98,.5)}
+.pname{flex:1;min-width:0;text-align:right;display:flex;flex-direction:column;line-height:1.25;padding:0 4px}
+.pname b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pname span{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pseek{width:100%;margin:4px 0 0;height:14px;-webkit-appearance:none;background:none}
+.pseek::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--gold),var(--surface2))}
+.pseek::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--gold2);margin-top:-4.5px}

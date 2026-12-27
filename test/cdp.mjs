@@ -81,7 +81,7 @@ export async function run(tests) {
   const chrome = spawn('google-chrome', [
     '--headless=new', `--remote-debugging-port=${PORT}`, '--user-data-dir=/tmp/badr-prof',
     '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars',
-    '--allow-file-access-from-files', 'about:blank'
+    '--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required', 'about:blank'
   ], { stdio: 'ignore', detached: false });
   let cdp;
   try {

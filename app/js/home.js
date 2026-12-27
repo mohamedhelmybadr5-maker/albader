@@ -127,6 +127,7 @@
       '<div class="grid2" style="margin-top:12px">' +
       tile('#/prayer', 'mosque', 'مواقيت الصلاة', 'اليوم في ' + B.esc(s.city.name)) +
       tile('#/qibla', 'compass', 'القبلة', 'اتجاه الكعبة') +
+      tile('#/listen', 'headphones', 'التلاوة', 'استمع للسورة') +
       tile('#/tasbih', 'beads', 'المسبحة', 'عدّ التسبيح') +
       tile('#/names', 'star', 'أسماء الله', 'التسعة والتسعون') +
       '</div>' +

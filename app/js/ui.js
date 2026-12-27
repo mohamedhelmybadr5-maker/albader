@@ -106,7 +106,8 @@
     bookmarkOpen: '<path d="M6.5 3h11a1 1 0 0 1 1 1v17l-6.5-4.4L5.5 21V4a1 1 0 0 1 1-1z"/>',
     arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
-    close: '<path d="M6 6l12 12M18 6 6 18"/>'
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    headphones: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/>'
   };
   function icon(name, cls) {
     const p = ICONS[name] || '';

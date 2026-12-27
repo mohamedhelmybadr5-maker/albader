@@ -1,0 +1,216 @@
+/* البدر — مشغل التلاوة */
+(function (global) {
+  'use strict';
+  const B = global.B, UI = global.UI;
+
+  const A = {
+    el: null,
+    bar: null,
+    cur: 0,
+    playing: false,
+    repeat: false,
+    rate: 1,
+    timer: null,
+    missing: {}
+  };
+
+  function audioEl() {
+    if (!A.el) {
+      const el = document.createElement('audio');
+      el.preload = 'metadata';
+      el.setAttribute('playsinline', '');
+      el.addEventListener('timeupdate', onTime);
+      el.addEventListener('ended', onEnded);
+      el.addEventListener('play', () => { A.playing = true; paint(); });
+      el.addEventListener('pause', () => { A.playing = false; paint(); });
+      el.addEventListener('error', onError);
+      el.style.display = 'none';
+      document.body.appendChild(el);
+      A.el = el;
+    }
+    return A.el;
+  }
+
+  function src(n) { return './audio/' + String(n).padStart(3, '0') + '.ogg'; }
+  function fmt(t) {
+    if (!isFinite(t)) return '٠:٠٠';
+    const m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return B.arNum(m + ':' + (s < 10 ? '0' + s : s));
+  }
+
+  function savedPos(n) {
+    const st = B.store.get('audioPos', {});
+    return st[n] || 0;
+  }
+  function savePos(n, t) {
+    if (!n || !isFinite(t) || t < 1) return;
+    const st = B.store.get('audioPos', {});
+    st[n] = Math.floor(t);
+    B.store.set('audioPos', st);
+  }
+
+  function play(n, startAt) {
+    const el = audioEl();
+    const su = B.surah(n);
+    if (!su) return;
+    if (A.cur !== n) {
+      savePos(A.cur, el.currentTime);
+      A.cur = n;
+      el.src = src(n);
+      const pos = (startAt != null) ? startAt : savedPos(n);
+      if (pos > 3) {
+        el.addEventListener('loadedmetadata', function once() {
+          el.removeEventListener('loadedmetadata', once);
+          try { el.currentTime = Math.min(pos, (el.duration || pos) - 2); } catch (e) { }
+        });
+      }
+    } else if (startAt != null) {
+      try { el.currentTime = startAt; } catch (e) { }
+    }
+    el.playbackRate = A.rate;
+    el.play().then(() => { A.playing = true; paint(); }).catch(() => {
+      UI.toast('تعذر تشغيل التلاوة');
+    });
+    mediaSession(n);
+    UI.saveSettings({ lastAudio: n });
+    paint();
+  }
+
+  function toggle() {
+    const el = audioEl();
+    if (!A.cur) { UI.go('#/listen'); return; }
+    if (el.paused) play(A.cur); else el.pause();
+  }
+
+  function stop() {
+    const el = audioEl();
+    savePos(A.cur, el.currentTime);
+    el.pause();
+    A.playing = false;
+    paint();
+  }
+
+  function next() {
+    const n = A.cur < 114 ? A.cur + 1 : 1;
+    play(n, 0);
+  }
+  function prev() {
+    const n = A.cur > 1 ? A.cur - 1 : 114;
+    play(n, 0);
+  }
+
+  function onTime() {
+    paint();
+    if (A.el && A.cur && Math.floor(A.el.currentTime) % 10 === 0) savePos(A.cur, A.el.currentTime);
+  }
+  function onEnded() {
+    savePos(A.cur, 0);
+    if (A.repeat) { play(A.cur, 0); return; }
+    if (A.cur < 114) play(A.cur + 1, 0);
+    else { A.playing = false; paint(); }
+  }
+  function onError() {
+    const n = A.cur;
+    A.missing[n] = true;
+    A.playing = false;
+    paint();
+    UI.toast('ملف السورة غير متاح في هذه النسخة');
+  }
+
+  function mediaSession(n) {
+    if (!('mediaSession' in navigator)) return;
+    const su = B.surah(n);
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'سورة ' + su.name,
+        artist: 'مشاري راشد العفاسي',
+        album: 'القرآن الكريم — البدر',
+        artwork: [
+          { src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: './icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+      navigator.mediaSession.setActionHandler('play', () => play(A.cur));
+      navigator.mediaSession.setActionHandler('pause', () => stop());
+      navigator.mediaSession.setActionHandler('nexttrack', next);
+      navigator.mediaSession.setActionHandler('previoustrack', prev);
+    } catch (e) { }
+  }
+
+  /* ---------- bar ---------- */
+  function ensureBar() {
+    if (A.bar) return A.bar;
+    const bar = document.createElement('div');
+    bar.className = 'player';
+    bar.hidden = true;
+    document.body.appendChild(bar);
+    A.bar = bar;
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'toggle') toggle();
+      else if (act === 'next') next();
+      else if (act === 'prev') prev();
+      else if (act === 'repeat') { A.repeat = !A.repeat; paint(); UI.toast(A.repeat ? 'تكرار السورة: مفعّل' : 'تكرار السورة: متوقف'); }
+      else if (act === 'close') { stop(); A.cur = 0; paint(); }
+      else if (act === 'open') UI.go('#/read/' + A.cur);
+    });
+    bar.addEventListener('input', e => {
+      if (e.target.id === 'pseek' && A.el && A.el.duration) {
+        A.el.currentTime = (e.target.value / 1000) * A.el.duration;
+      }
+    });
+    return bar;
+  }
+
+  function paint() {
+    const bar = ensureBar();
+    if (!A.cur) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const su = B.surah(A.cur);
+    const el = audioEl();
+    const dur = el.duration || 0;
+    const cur = el.currentTime || 0;
+    const pct = dur ? (cur / dur) * 1000 : 0;
+    bar.innerHTML =
+      '<div class="player-row">' +
+      '<button class="pbtn" data-act="toggle" aria-label="تشغيل">' + (A.playing ? '❚❚' : '▶') + '</button>' +
+      '<button class="pbtn sm" data-act="prev" aria-label="السابقة">⏮</button>' +
+      '<button class="pbtn sm" data-act="next" aria-label="التالية">⏭</button>' +
+      '<button class="pbtn sm' + (A.repeat ? ' on' : '') + '" data-act="repeat" aria-label="تكرار">↻</button>' +
+      '<button class="pname" data-act="open"><b>سورة ' + B.esc(su.name) + '</b>' +
+      '<span>' + fmt(cur) + ' / ' + fmt(dur) + '</span></button>' +
+      '<button class="pbtn sm" data-act="close" aria-label="إغلاق">✕</button>' +
+      '</div>' +
+      '<input id="pseek" class="pseek" type="range" min="0" max="1000" value="' + pct + '">';
+  }
+
+  /* ---------- listen page ---------- */
+  UI.V.listen = function () {
+    UI.setBar('التلاوة', { back: true });
+    const last = UI.settings().lastAudio || 0;
+    let html = '<div class="card"><div class="spread"><div><div class="tiny muted">القارئ</div>' +
+      '<b>مشاري راشد العفاسي</b><div class="small muted">تلاوة مرتّلة كاملة — تعمل بدون إنترنت</div></div>' +
+      '<button class="btn gold" id="plAll">▶ تشغيل</button></div></div>';
+    if (last) html += '<div class="card" id="resume"><div class="spread"><div><div class="tiny muted">متابعة الاستماع</div>' +
+      '<b>سورة ' + B.esc(B.surah(last).name) + '</b></div><span class="pill">استكمل ›</span></div></div>';
+    html += '<div class="list">';
+    B.S.quran.surahs.forEach(su => {
+      html += '<button class="li" data-n="' + su.n + '"><span class="n">' + B.arNum(su.n) + '</span>' +
+        '<span class="t"><b>سورة ' + B.esc(su.name) + '</b><span>' + B.arNum(su.ayahs.length) + ' آية</span></span>' +
+        '<span class="muted">▶</span></button>';
+    });
+    html += '</div>';
+    UI.view.innerHTML = html;
+    UI.view.querySelector('#plAll').onclick = () => play(last || 1);
+    const r = UI.view.querySelector('#resume');
+    if (r) r.onclick = () => play(last);
+    UI.view.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+      play(+b.dataset.n);
+      UI.go('#/read/' + b.dataset.n);
+    });
+  };
+
+  global.AUDIO = { play, toggle, stop, next, prev, get cur() { return A.cur; }, get playing() { return A.playing; }, paint };
+})(window);

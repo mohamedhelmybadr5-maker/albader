@@ -66,20 +66,20 @@
     const a = parseInt(rest[1] || 0, 10) || 0;
     const su = B.surah(s);
     if (!su) { UI.go('#/quran'); return; }
-    UI.setBar('سورة ' + su.name, { back: true, action: { icon: 'A', fn: fontSheet } });
+    UI.setBar('سورة ' + su.name, { back: true, action: { icon: '▶', fn: () => global.AUDIO.play(s) } });
     let html = '<div class="surah-head"><h2>سورة ' + B.esc(su.name) + '</h2>' +
       '<div class="meta">' + (su.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR_ORD(su.ayahs.length) + ' آية · الجزء ' + AR_ORD(B.juzOf(s, 1)) + '</div></div>';
     if (s !== 1 && s !== 9) html += '<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
     html += '<div class="qtext" id="qt">';
     for (let i = 1; i <= su.ayahs.length; i++) html += ayahHtml(s, i);
     html += '</div>';
-    html += '<div class="readbar"><button class="btn" id="prevS">السورة السابقة</button>' +
+    html += '<div class="readbar"><button class="btn" id="listenBtn">▶ اسمع</button>' +
       '<button class="btn" id="bmk">حفظ الموضع</button>' +
       '<button class="btn" id="nextS">السورة التالية</button></div>';
     UI.view.classList.add('flush');
     UI.view.innerHTML = html;
 
-    UI.view.querySelector('#prevS').onclick = () => s > 1 && UI.go('#/read/' + (s - 1));
+    UI.view.querySelector('#listenBtn').onclick = () => { global.AUDIO.play(s); };
     UI.view.querySelector('#nextS').onclick = () => s < 114 && UI.go('#/read/' + (s + 1));
     UI.view.querySelector('#bmk').onclick = () => {
       const on = UI.toggleBookmark(s, a || 1);

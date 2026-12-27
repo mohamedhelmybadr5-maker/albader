@@ -10,6 +10,7 @@
     UI.setBar('المزيد', {});
     UI.view.innerHTML =
       '<div class="grid2">' +
+      '<button class="tile" data-go="#/listen"><span class="ic">' + UI.icon('headphones') + '</span><b>التلاوة</b><span>اسمع القرآن</span></button>' +
       '<button class="tile" data-go="#/tasbih"><span class="ic">' + UI.icon('beads') + '</span><b>المسبحة</b><span>عدّ التسبيح</span></button>' +
       '<button class="tile" data-go="#/names"><span class="ic">' + UI.icon('star') + '</span><b>أسماء الله الحسنى</b><span>٩٩ اسمًا</span></button>' +
       '<button class="tile" data-go="#/prayer"><span class="ic">' + UI.icon('mosque') + '</span><b>مواقيت الصلاة</b><span>حساب محلي</span></button>' +
