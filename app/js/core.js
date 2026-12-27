@@ -32,7 +32,11 @@
     return String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   }
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-  function fmtTime(h, m) { return arNum(pad2(h) + ':' + pad2(m)); }
+  function fmtTime(h, m) {
+    const ap = h < 12 ? 'ص' : 'م';
+    let hh = h % 12; if (hh === 0) hh = 12;
+    return arNum(hh + ':' + pad2(m)) + ' ' + ap;
+  }
   function buzz(pattern) {
     try {
       if (!navigator.vibrate) return;

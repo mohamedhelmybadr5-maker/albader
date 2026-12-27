@@ -111,7 +111,7 @@
       '<div class="small muted" id="cd">' + countdownText(tp.next.at - now) + '</div></div></div>' +
       '<div class="row" style="margin-top:14px;justify-content:space-between;border-top:1px solid #22463a;padding-top:12px">' +
       '<span class="small muted">' + B.esc(s.city.name) + '</span>' +
-      '<span class="small gold">' + clockOf(tp.next.at) + '</span></div></div>' +
+      '<span class="small gold">' + B.PRAYER_NAMES[tp.next.k] + ' ' + clockOf(tp.next.at) + '</span></div></div>' +
 
       '<div class="card" id="cont">' +
       '<div class="spread"><div><div class="tiny muted">متابعة القراءة</div>' +

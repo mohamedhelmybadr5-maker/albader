@@ -110,7 +110,7 @@
       '<div class="small muted">' + B.esc(s.city.name) + '</div>' +
       '<div class="small gold">' + B.esc(B.gregLabel(now)) + '</div>' +
       '<div class="tiny muted" style="margin-top:2px">' + B.esc(h.label) + '</div>' +
-      '<div class="countdown"><div class="big" id="cd">—</div><div class="small muted">' + B.PRAYER_NAMES[nextK] + ' بعد</div></div></div>';
+      '<div class="countdown"><div class="big" id="cd" dir="ltr">—</div><div class="small muted">' + B.PRAYER_NAMES[nextK] + ' بعد</div></div></div>';
     html += '<div class="list" style="margin-top:12px">';
     order.forEach(k => {
       const d = p[k];
