@@ -110,7 +110,7 @@
       '<div class="small muted">' + B.esc(s.city.name) + '</div>' +
       '<div class="small gold">' + B.esc(B.gregLabel(now)) + '</div>' +
       '<div class="tiny muted" style="margin-top:2px">' + B.esc(h.label) + '</div>' +
-      '<div class="countdown"><div class="big" id="cd" dir="ltr">—</div><div class="small muted">' + B.PRAYER_NAMES[nextK] + ' بعد</div></div></div>';
+      '<div class="countdown"><div class="big" id="cd" dir="ltr">—</div><div class="small muted">' + 'متبقي على ' + B.PRAYER_NAMES[nextK] + '</div></div></div>';
     html += '<div class="list" style="margin-top:12px">';
     order.forEach(k => {
       const d = p[k];
@@ -134,7 +134,7 @@
     if (ms < 0) ms = 0;
     const t = Math.floor(ms / 1000);
     const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-    return AR(B.pad2(h)) + ':' + AR(B.pad2(m)) + ':' + AR(B.pad2(s));
+    return AR(h) + ':' + AR(B.pad2(m)) + ':' + AR(B.pad2(s));
   }
   function useGps() {
     if (!navigator.geolocation) { UI.toast('الجهاز لا يدعم تحديد الموقع'); return; }
