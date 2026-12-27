@@ -22,6 +22,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: تجهيز أدوات الصوت
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -version | head -1
+
       - name: كاش التلاوة المضغوطة
         uses: actions/cache@v4
         with:
@@ -42,8 +48,10 @@ jobs:
             export AUDIO_OUT
             seq 1 114 | xargs -P 4 -I{} sh -c 'n=$(printf "%03d" {}); test -s "$AUDIO_OUT/$n.ogg" || ffmpeg -y -v error -i {}.mp3 -vn -map 0:a:0 -ac 1 -ar 48000 -c:a libopus -b:a 32k -vbr off -compression_level 10 -application audio -map_metadata -1 -f ogg "$AUDIO_OUT/$n.ogg"'
           fi
-          ls "$AUDIO_OUT"/*.ogg | wc -l
+          n=$(ls "$AUDIO_OUT"/*.ogg 2>/dev/null | wc -l)
+          echo "ogg files: $n"
           du -sh "$AUDIO_OUT"
+          test "$n" -eq 114
 
       - name: تجهيز أصول تطبيق الويب
         run: |
