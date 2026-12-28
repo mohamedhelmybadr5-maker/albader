@@ -101,27 +101,10 @@ jobs:
           set -e
           if [ -z "$KS_B64" ]; then echo "::error::مفتاح التوقيع غير مضبوط"; exit 1; fi
           echo "$KS_B64" | base64 -d > android/app/albader-release.jks
-          python3 - <<'PY'
-          import glob, pathlib, re
-          for g in glob.glob('android/app/build.gradle*'):
-              p = pathlib.Path(g); gs = p.read_text()
-              if 'albader-release.jks' in gs: continue
-              kts = g.endswith('.kts')
-              if kts:
-                  sign = '''
-              signingConfigs {
-                  create("release") {
-                      storeFile = file("albader-release.jks")
-                      storePassword = System.getenv("KS_PASS")
-                      keyAlias = System.getenv("KEY_ALIAS")
-                      keyPassword = System.getenv("KEY_PASS")
-                  }
-              }
-          '''
-                  gs = gs.replace('    buildTypes {', sign + '    buildTypes {', 1)
-                  gs = re.sub(r'(buildTypes\s*\{[^}]*?release\s*\{)', r'\1\n            signingConfig = signingConfigs.getByName("release")', gs, count=1)
-              else:
-                  sign = '''
+          # نضيف كتلة android{} في نهاية الملف: Groovy يعيد ضبط الامتداد نفسه، فتتغلب على الإعداد الافتراضي (توقيع debug)
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
               signingConfigs {
                   release {
                       storeFile file("albader-release.jks")
@@ -130,13 +113,15 @@ jobs:
                       keyPassword System.getenv("KEY_PASS")
                   }
               }
-          '''
-                  gs = gs.replace('    buildTypes {', sign + '    buildTypes {', 1)
-                  gs = re.sub(r'(buildTypes\s*\{[^}]*?release\s*\{)', r'\1\n            signingConfig signingConfigs.release', gs, count=1)
-              p.write_text(gs)
-              print('signed config ->', g)
-          PY
-          grep -n "signingConfig\|albader-release" android/app/build.gradle* | head -12
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+          echo "--- build.gradle tail ---"
+          tail -20 android/app/build.gradle
 
       - name: تنزيل الحزم
         working-directory: flutter_app
@@ -178,4 +163,13 @@ jobs:
           echo "--- الأيقونات:"
           unzip -l "$APK" | grep -o 'res/mipmap[^ ]*' | sed 's#/[^/]*$##' | sort -u || true
           echo "--- خدمة التشغيل:"
-          unzip -p "$APK" AndroidManifest.xml | strings | grep -i 'mediaPlayback' | sort -u || true
+          unzip -p "$APK" AndroidManifest.xml | strings -e l | grep -i 'mediaPlayback' | sort -u || true
+          echo "--- التوقيع:"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
+          FP=$("$BT/apksigner" verify --print-certs "$APK" | grep 'certificate SHA-256 digest' | head -1 | awk '{print $NF}')
+          echo "fingerprint: $FP"
+          if [ "$FP" != "7ada6f52d8548c994eb51156fb93c759bf5a2466d4459c9f54955fca7d5413de" ]; then
+            echo "::error::بصمة التوقيع غير متوقعة: $FP"; exit 1
+          fi
+          echo "التوقيع سليم وبالمفتاح الثابت ✓"
