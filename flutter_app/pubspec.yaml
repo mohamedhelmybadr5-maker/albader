@@ -27,7 +27,6 @@ flutter:
     - assets/web/data/
     - assets/web/icons/
     - assets/web/fonts/
-    - assets/audio/
 
 flutter_launcher_icons:
   android: true

@@ -22,37 +22,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: تجهيز أدوات الصوت
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg >/dev/null
-          ffmpeg -version | head -1
-
-      - name: كاش التلاوة المضغوطة
-        uses: actions/cache@v4
-        with:
-          path: flutter_app/assets/audio
-          key: badr-audio-opus32-v2
-
-      - name: تنزيل التلاوة وضغطها (Opus أحادي 32k)
-        env:
-          AUDIO_OUT: ${{ github.workspace }}/flutter_app/assets/audio
-        run: |
-          set -e
-          mkdir -p "$AUDIO_OUT" /tmp/audiosrc
-          have=$(ls "$AUDIO_OUT"/*.ogg 2>/dev/null | wc -l || echo 0)
-          echo "cached ogg: $have"
-          if [ "$have" -lt 114 ]; then
-            cd /tmp/audiosrc
-            seq 1 114 | xargs -P 8 -I{} sh -c 'test -s {}.mp3 || curl -sS -L --retry 3 -o {}.mp3 "https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/{}.mp3"'
-            export AUDIO_OUT
-            seq 1 114 | xargs -P 4 -I{} sh -c 'n=$(printf "%03d" {}); test -s "$AUDIO_OUT/$n.ogg" || ffmpeg -y -v error -i {}.mp3 -vn -map 0:a:0 -ac 1 -ar 48000 -c:a libopus -b:a 32k -vbr off -compression_level 10 -application audio -map_metadata -1 -f ogg "$AUDIO_OUT/$n.ogg"'
-          fi
-          n=$(ls "$AUDIO_OUT"/*.ogg 2>/dev/null | wc -l)
-          echo "ogg files: $n"
-          du -sh "$AUDIO_OUT"
-          test "$n" -eq 114
-
       - name: تجهيز أصول تطبيق الويب
         run: |
           set -e
@@ -76,7 +45,8 @@ jobs:
           s = re.sub(r'\s*<uses-permission android:name="android.permission.INTERNET"\s*/>', '', s)
           if 'xmlns:tools' not in s:
               s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
-          extra = ('\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n'
+          extra = ('\n    <uses-permission android:name="android.permission.INTERNET"/>\n'
+                   '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n'
                    '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
                    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
                    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n')
@@ -119,6 +89,54 @@ jobs:
                   'class MainActivity : AudioServiceActivity()\n' % pkg)
           print(m.read_text())
           PY
+
+      - name: ضبط مفتاح التوقيع الثابت
+        working-directory: flutter_app
+        env:
+          KS_B64: ${{ secrets.ALBADER_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ALBADER_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ALBADER_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALBADER_KEY_ALIAS }}
+        run: |
+          set -e
+          if [ -z "$KS_B64" ]; then echo "::error::مفتاح التوقيع غير مضبوط"; exit 1; fi
+          echo "$KS_B64" | base64 -d > android/app/albader-release.jks
+          python3 - <<'PY'
+          import glob, pathlib, re
+          for g in glob.glob('android/app/build.gradle*'):
+              p = pathlib.Path(g); gs = p.read_text()
+              if 'albader-release.jks' in gs: continue
+              kts = g.endswith('.kts')
+              if kts:
+                  sign = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("albader-release.jks")
+                      storePassword = System.getenv("KS_PASS")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASS")
+                  }
+              }
+          '''
+                  gs = gs.replace('    buildTypes {', sign + '    buildTypes {', 1)
+                  gs = re.sub(r'(buildTypes\s*\{[^}]*?release\s*\{)', r'\1\n            signingConfig = signingConfigs.getByName("release")', gs, count=1)
+              else:
+                  sign = '''
+              signingConfigs {
+                  release {
+                      storeFile file("albader-release.jks")
+                      storePassword System.getenv("KS_PASS")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASS")
+                  }
+              }
+          '''
+                  gs = gs.replace('    buildTypes {', sign + '    buildTypes {', 1)
+                  gs = re.sub(r'(buildTypes\s*\{[^}]*?release\s*\{)', r'\1\n            signingConfig signingConfigs.release', gs, count=1)
+              p.write_text(gs)
+              print('signed config ->', g)
+          PY
+          grep -n "signingConfig\|albader-release" android/app/build.gradle* | head -12
 
       - name: تنزيل الحزم
         working-directory: flutter_app
