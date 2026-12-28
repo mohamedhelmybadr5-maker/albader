@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +10,9 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 /// البدر — غلاف Flutter: يقدّم ملفات التطبيق من داخل الـAPK عبر أصل https داخلي
 /// (بدون أي socket وبدون إذن إنترنت)، ويشغّل التلاوة بمشغل أصلي في الخلفية.
-const String kOrigin = 'https://appassets.androidplatform.net';
+/// ملفات التطبيق تُقدَّم من داخل الـAPK عبر file:// — بلا أي شبكة وبلا اعتراض طلبات،
+/// وهذا أسرع وأثبت من أصل https داخلي.
+const String kEntry = 'file:///android_asset/flutter_assets/assets/web/index.html';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,7 +62,12 @@ class BadrShell extends StatefulWidget {
 
 class _BadrShellState extends State<BadrShell> {
   InAppWebViewController? _web;
-  bool _ready = false;
+  bool _ready = false;          // الويب أخبرنا أنه جهز
+  bool _splashDone = false;     // المقدمة انتهت (بحد أقصى زمني)
+  String? _error;               // رسالة خطأ تُعرض بدل التعليق
+  final List<String> _logs = <String>[];
+  Timer? _splashTimer;
+  Timer? _watchdog;
 
   final AudioPlayer _player = AudioPlayer();
   int _cur = 0;
@@ -76,10 +83,22 @@ class _BadrShellState extends State<BadrShell> {
     });
     _player.positionStream.listen((_) => _pushState());
     _player.durationStream.listen((_) => _pushState());
+    // المقدمة لا تحجب التطبيق أكثر من ١.٢ ثانية مهما حدث
+    _splashTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _splashDone = true);
+    });
+    // صافرة إنذار: لو لم يجهز الويب في ٨ ثوانٍ نعرض رسالة بدل التعليق
+    _watchdog = Timer(const Duration(seconds: 8), () {
+      if (mounted && !_ready && _error == null) {
+        setState(() => _error = 'لم يكتمل تحميل الواجهة في الوقت المتوقع.');
+      }
+    });
   }
 
   @override
   void dispose() {
+    _splashTimer?.cancel();
+    _watchdog?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -171,6 +190,29 @@ class _BadrShellState extends State<BadrShell> {
     }
   }
 
+  void _markReady() {
+    if (!mounted) return;
+    setState(() {
+      _ready = true;
+      _error = null;
+      _splashDone = true;
+    });
+  }
+
+  void _retry() {
+    setState(() {
+      _error = null;
+      _ready = false;
+    });
+    _web?.loadUrl(urlRequest: URLRequest(url: WebUri(kEntry)));
+    _watchdog?.cancel();
+    _watchdog = Timer(const Duration(seconds: 8), () {
+      if (mounted && !_ready && _error == null) {
+        setState(() => _error = 'لم يكتمل تحميل الواجهة في الوقت المتوقع.');
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -192,17 +234,18 @@ class _BadrShellState extends State<BadrShell> {
           child: Stack(
             children: [
               InAppWebView(
-                initialUrlRequest: URLRequest(url: WebUri('$kOrigin/index.html')),
+                initialUrlRequest: URLRequest(url: WebUri(kEntry)),
                 initialSettings: InAppWebViewSettings(
                   javaScriptEnabled: true,
                   domStorageEnabled: true,
                   databaseEnabled: true,
-                  useShouldInterceptRequest: true,
+                  allowFileAccess: true,
+                  allowFileAccessFromFileURLs: true,
+                  allowUniversalAccessFromFileURLs: true,
                   mediaPlaybackRequiresUserGesture: false,
                   supportZoom: false,
                   transparentBackground: false,
                   isInspectable: false,
-                  allowFileAccess: false,
                   allowContentAccess: false,
                   geolocationEnabled: true,
                 ),
@@ -219,29 +262,55 @@ class _BadrShellState extends State<BadrShell> {
                       return null;
                     },
                   );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'badrReady',
+                    callback: (args) {
+                      _markReady();
+                      return null;
+                    },
+                  );
+                  controller.addJavaScriptHandler(
+                    handlerName: 'badrBootError',
+                    callback: (args) {
+                      final msg = args.isNotEmpty ? '${args.first}' : 'خطأ غير معروف';
+                      _logs.add('boot: $msg');
+                      _markReady();
+                      return null;
+                    },
+                  );
                 },
                 onLoadStop: (controller, url) {
-                  if (!_ready) setState(() => _ready = true);
                   _eval("window.BADR_IN_NATIVE = true;");
                 },
-                shouldInterceptRequest: (controller, request) async {
-                  final uri = request.url;
-                  if (!uri.toString().startsWith(kOrigin)) return null;
-                  var path = uri.path;
-                  if (path.isEmpty || path == '/') path = '/index.html';
-                  final rel = path.startsWith('/') ? path.substring(1) : path;
-                  try {
-                    final data = await rootBundle.load('assets/web/$rel');
-                    return WebResourceResponse(
-                      contentType: _mime(rel),
-                      data: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-                    );
-                  } catch (_) {
-                    return WebResourceResponse(contentType: 'text/plain', data: Uint8List(0), statusCode: 404);
+                onReceivedError: (controller, request, error) {
+                  if (request.isForMainFrame == true) {
+                    _logs.add('load: ${error.description}');
+                    if (mounted && !_ready) {
+                      setState(() => _error = 'تعذر فتح واجهة التطبيق.\n${error.description}');
+                    }
+                  }
+                },
+                onConsoleMessage: (controller, msg) {
+                  if (msg.messageLevel == ConsoleMessageLevel.ERROR) {
+                    _logs.add('js: ${msg.message}');
+                    if (_logs.length > 12) _logs.removeAt(0);
                   }
                 },
               ),
-              if (!_ready) const _Splash(),
+              IgnorePointer(
+                ignoring: _splashDone,
+                child: AnimatedOpacity(
+                  opacity: _splashDone ? 0 : 1,
+                  duration: const Duration(milliseconds: 220),
+                  child: const _Splash(),
+                ),
+              ),
+              if (_error != null)
+                _ErrorView(
+                  message: _error!,
+                  details: _logs.isEmpty ? null : _logs.last,
+                  onRetry: _retry,
+                ),
             ],
           ),
         ),
@@ -258,6 +327,52 @@ class _BadrShellState extends State<BadrShell> {
     if (path.endsWith('.png')) return 'image/png';
     if (path.endsWith('.webmanifest')) return 'application/manifest+json';
     return 'application/octet-stream';
+  }
+}
+
+/// شاشة خطأ واضحة بدل التعليق: تشرح المشكلة وتتيح إعادة المحاولة.
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message, required this.onRetry, this.details});
+  final String message;
+  final String? details;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF0A1311),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, color: Color(0xFFC8A862), size: 44),
+          const SizedBox(height: 14),
+          const Text('تعذّر فتح التطبيق',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFFE6D19B))),
+          const SizedBox(height: 10),
+          Text(message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, height: 1.7, color: Color(0xFFB9C6C0))),
+          if (details != null) ...[
+            const SizedBox(height: 10),
+            Text(details!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11, color: Color(0xFF7E8C86))),
+          ],
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: onRetry,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFC8A862),
+              foregroundColor: const Color(0xFF0A1311),
+              padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 12),
+            ),
+            child: const Text('إعادة المحاولة', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

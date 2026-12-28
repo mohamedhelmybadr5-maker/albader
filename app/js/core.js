@@ -50,8 +50,27 @@
   }
 
   /* ---------- data loading ---------- */
+  function xhrJson(url) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', url, true);
+      x.onload = () => {
+        if (x.status && x.status !== 200) { reject(new Error('data ' + url + ' ' + x.status)); return; }
+        try { resolve(x.responseText); } catch (e) { reject(e); }
+      };
+      x.onerror = () => reject(new Error('data ' + url + ' (xhr)'));
+      x.send();
+    });
+  }
   async function loadJson(name, onEach) {
-    const r = await fetch(DATA + name);
+    const url = DATA + name;
+    /* داخل التطبيق (file://) قد لا يعمل fetch مع الملفات المحلية — نستخدم XHR */
+    if (location.protocol === 'file:') {
+      const t = await xhrJson(url);
+      if (onEach) onEach();
+      return JSON.parse(t);
+    }
+    const r = await fetch(url);
     if (!r.ok) throw new Error('data ' + name + ' ' + r.status);
     const t = await r.text();
     if (onEach) onEach();
@@ -84,10 +103,10 @@
       if (onProgress) onProgress(1, 'quran');
       return S;
     }
+    /* الصحيحان (١٥ ميجا) يُحمّلان بعد فتح التطبيق، لا قبله */
     const steps = [
       ['quran.json', 'quran'], ['tafsir.json', 'tafsir'], ['adhkar.json', 'adhkar'],
-      ['nawawi.json', 'nawawi'], ['asma.json', 'asma'], ['cities.json', 'cities'],
-      ['bukhari.json', 'bukhari'], ['muslim.json', 'muslim']
+      ['nawawi.json', 'nawawi'], ['asma.json', 'asma'], ['cities.json', 'cities']
     ];
     let done = 0;
     for (const [file, key] of steps) {
@@ -97,6 +116,18 @@
     }
     buildIndex();
     return S;
+  }
+
+  let hadithLoading = null;
+  function loadHadith() {
+    if (S.bukhari && S.muslim) return Promise.resolve(S);
+    if (hadithLoading) return hadithLoading;
+    hadithLoading = (async () => {
+      if (!S.bukhari) S.bukhari = await loadJson('bukhari.json');
+      if (!S.muslim) S.muslim = await loadJson('muslim.json');
+      return S;
+    })().catch(e => { hadithLoading = null; throw e; });
+    return hadithLoading;
   }
 
   function stripBasmala() {
@@ -325,7 +356,7 @@
 
   global.B = {
     S, store, normalize, stripDiacritics, arNum, pad2, fmtTime, esc,
-    loadAll, surah, verseText, tafsir, globalIndex, juzOf, juzRange, fromGlobal, searchVerses,
+    loadAll, loadHadith, surah, verseText, tafsir, globalIndex, juzOf, juzRange, fromGlobal, searchVerses,
     hijri, gregLabel, dayKey, AR_DAYS, AR_MONTHS, HIJRI_MONTHS,
     prayerTimes, prayerDates, PRAYER_NAMES, METHODS, qiblaBearing, distanceToKaaba, declination, compassHeading, fixAngle, toClock,
     fixHour, buzz

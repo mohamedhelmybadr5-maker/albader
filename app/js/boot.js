@@ -28,18 +28,36 @@
       if (!location.hash) location.hash = '#/home';
       UI.render();
       startReminders();
+      /* تحميل الصحيحين في الخلفية بعد ظهور الواجهة */
+      setTimeout(() => {
+        B.loadHadith().then(() => {
+          if ((location.hash || '').indexOf('#/hadith') === 0) UI.render();
+        }).catch(() => { });
+      }, 1500);
+      /* إبلاغ الغلاف الأصلي أن التطبيق جاهز فعلاً */
+      try {
+        if (global.flutter_inappwebview && global.flutter_inappwebview.callHandler) {
+          global.flutter_inappwebview.callHandler('badrReady');
+        }
+      } catch (e) { }
     }).catch(err => {
       if (note) {
         note.innerHTML = 'تعذر تحميل بيانات التطبيق.<br><span style="font-size:11px">' +
           B.esc(err.message) + '</span><br><br>افتح التطبيق مرة واحدة وأنت متصل ليكتمل التحميل.';
       }
       console.error(err);
+      try {
+        if (global.flutter_inappwebview && global.flutter_inappwebview.callHandler) {
+          global.flutter_inappwebview.callHandler('badrBootError', String((err && err.message) || err));
+        }
+      } catch (e) { }
     });
   }
 
   /* ---------- service worker ---------- */
   function registerSW() {
     try {
+      if (location.protocol === 'file:') return;   /* داخل التطبيق لا حاجة له */
       if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return;
       navigator.serviceWorker.register('./sw.js').catch(() => { });
     } catch (e) { /* sandboxed contexts (embedded viewers) have no service worker */ }

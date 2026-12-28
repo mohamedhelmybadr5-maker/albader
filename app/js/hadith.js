@@ -30,6 +30,7 @@
           '<span class="t"><b>' + B.esc(plain.slice(0, 62)) + '…</b><span>الحديث ' + B.arNum(h.n) + ' من الأربعين النووية</span></span></button>';
       }).join('') + '</div>';
     } else if (!(tab === 'bukhari' ? B.S.bukhari : B.S.muslim)) {
+      B.loadHadith().then(() => UI.render()).catch(() => { });
       html += '<div class="empty">النص الكامل لصحيح ' + (tab === 'bukhari' ? 'البخاري' : 'مسلم') +
         ' مضمَّن في نسخة التطبيق المثبَّتة على الهاتف (٢٠ ميجابايت).<br><span class="tiny">هذه الصفحة تحمل المصحف والتفسير والأذكار والأربعين النووية.</span></div>';
     } else {
