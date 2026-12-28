@@ -8,6 +8,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
+import 'audio_store.dart';
+
 /// البدر — غلاف Flutter: يقدّم ملفات التطبيق من داخل الـAPK عبر أصل https داخلي
 /// (بدون أي socket وبدون إذن إنترنت)، ويشغّل التلاوة بمشغل أصلي في الخلفية.
 /// ملفات التطبيق تُقدَّم من داخل الـAPK عبر file:// — بلا أي شبكة وبلا اعتراض طلبات،
@@ -70,6 +72,7 @@ class _BadrShellState extends State<BadrShell> {
   Timer? _watchdog;
 
   final AudioPlayer _player = AudioPlayer();
+  final AudioStore _store = AudioStore();
   int _cur = 0;
   bool _repeat = false;
   bool _playing = false;
@@ -83,6 +86,8 @@ class _BadrShellState extends State<BadrShell> {
     });
     _player.positionStream.listen((_) => _pushState());
     _player.durationStream.listen((_) => _pushState());
+    _store.onState = (json) => _eval("window.BADR_DL && window.BADR_DL($json)");
+    _store.init();
     // المقدمة لا تحجب التطبيق أكثر من ١.٢ ثانية مهما حدث
     _splashTimer = Timer(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _splashDone = true);
@@ -107,10 +112,22 @@ class _BadrShellState extends State<BadrShell> {
 
   Future<void> _play(int n) async {
     try {
+      final path = await _store.pathOf(n);
+      if (path == null) {
+        // السورة غير منزّلة بعد: ابدأ تنزيلها وابدأ التشغيل بعدها
+        _eval("window.BADR_DL_NEEDED && window.BADR_DL_NEEDED($n)");
+        final ok = await _store.downloadOne(n);
+        if (!ok) {
+          _eval("window.BADR_AUDIO_ERROR && window.BADR_AUDIO_ERROR('تعذر تنزيل السورة، تحقق من الاتصال')");
+          return;
+        }
+      }
       _cur = n;
+      final file = await _store.pathOf(n);
+      if (file == null) return;
       final surahName = _surahName(n);
-      await _player.setAudioSource(AudioSource.asset(
-        _assetPath(n),
+      await _player.setAudioSource(AudioSource.file(
+        file,
         tag: MediaItem(
           id: '$n',
           title: 'سورة $surahName',
@@ -263,6 +280,29 @@ class _BadrShellState extends State<BadrShell> {
                     },
                   );
                   controller.addJavaScriptHandler(
+                    handlerName: 'badrDl',
+                    callback: (args) async {
+                      if (args.isEmpty) return null;
+                      final m = args.first;
+                      if (m is! Map) return null;
+                      final op = '${m['op'] ?? ''}';
+                      final n = int.tryParse('${m['n'] ?? 0}') ?? 0;
+                      if (op == 'one' && n > 0) {
+                        await _store.downloadOne(n);
+                      } else if (op == 'all') {
+                        final ns = <int>[for (var i = 1; i <= 114; i++) i];
+                        await _store.downloadAll(ns);
+                      } else if (op == 'pause') {
+                        _store.pause();
+                      } else if (op == 'delete' && n > 0) {
+                        await _store.deleteOne(n);
+                      } else if (op == 'state') {
+                        _store.refresh();
+                      }
+                      return null;
+                    },
+                  );
+                  controller.addJavaScriptHandler(
                     handlerName: 'badrReady',
                     callback: (args) {
                       _markReady();
@@ -281,6 +321,7 @@ class _BadrShellState extends State<BadrShell> {
                 },
                 onLoadStop: (controller, url) {
                   _eval("window.BADR_IN_NATIVE = true;");
+                  _store.refresh();
                 },
                 onReceivedError: (controller, request, error) {
                   if (request.isForMainFrame == true) {

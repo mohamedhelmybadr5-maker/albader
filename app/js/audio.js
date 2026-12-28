@@ -233,6 +233,82 @@
   }
 
   /* ---------- listen page ---------- */
+  /* ---------- تنزيل التلاوة سورة سورة ---------- */
+  const DL = { manifest: false, total: 0, doneBytes: 0, busy: false, paused: false, error: null, state: {}, progress: {} };
+
+  function nativeDl(op, n) {
+    try { window.flutter_inappwebview.callHandler('badrDl', { op: op, n: n || 0 }); } catch (e) { }
+  }
+  function dlCount() {
+    let done = 0;
+    for (let n = 1; n <= 114; n++) if (DL.state[n] === 'done') done++;
+    return done;
+  }
+  function mb(b) { return B.arNum((b / 1048576).toFixed(b > 104857600 ? 0 : 1)); }
+  function dlBadge(n) {
+    const st = DL.state[n] || 'none';
+    if (st === 'done') return '<span class="dl done" data-dl="' + n + '">✓</span>';
+    if (st === 'downloading') return '<span class="dl run">' + B.arNum(Math.round((DL.progress[n] || 0) * 100)) + '٪</span>';
+    if (st === 'queued') return '<span class="dl run">بالانتظار</span>';
+    if (st === 'error') return '<span class="dl err" data-dl="' + n + '">إعادة</span>';
+    return '<span class="dl" data-dl="' + n + '">⬇</span>';
+  }
+  function dlHeader() {
+    const done = dlCount(), pct = Math.round((done / 114) * 100);
+    const bytes = DL.total ? mb(DL.doneBytes) + ' / ' + mb(DL.total) + ' م.ب' : mb(DL.doneBytes) + ' م.ب';
+    let btn;
+    if (DL.busy) btn = '<button class="btn" id="dlPause">إيقاف مؤقت</button>';
+    else if (done < 114) btn = '<button class="btn gold" id="dlAll">حمّل الكل</button>';
+    else btn = '<span class="pill">مكتملة ✓</span>';
+    return '<div class="card"><div class="spread"><div><div class="tiny muted">القارئ</div>' +
+      '<b>مشاري راشد العفاسي</b><div class="small muted">' + B.arNum(done) + ' من ١١٤ سورة منزّلة · ' + bytes + '</div>' +
+      '<div class="tiny muted" style="margin-top:4px">المصدر: mp3quran.net (تلاوة حفص عن عاصم)</div></div>' + btn + '</div>' +
+      '<div class="progress" style="margin-top:12px"><span id="dlFill" style="width:' + pct + '%"></span></div>' +
+      (DL.error ? '<div class="tiny" style="color:#e08b7a;margin-top:8px">تعذر تنزيل بعض السور — تحقق من الاتصال وأعد المحاولة.</div>' : '') +
+      '</div>';
+  }
+  function bindDl(root) {
+    const all = root.querySelector('#dlAll');
+    if (all) all.onclick = () => { nativeDl('all'); UI.toast('بدأ تنزيل التلاوة'); };
+    const pz = root.querySelector('#dlPause');
+    if (pz) pz.onclick = () => nativeDl('pause');
+    root.querySelectorAll('[data-dl]').forEach(el => {
+      el.onclick = ev => {
+        ev.stopPropagation();
+        const n = +el.dataset.dl;
+        if (DL.state[n] === 'done') { play(n); UI.go('#/read/' + n); return; }
+        if (DL.state[n] === 'downloading' || DL.state[n] === 'queued') return;
+        nativeDl('one', n);
+      };
+    });
+  }
+  function refreshDl() {
+    if ((location.hash || '').indexOf('#/listen') !== 0) return;
+    const head = document.getElementById('dlHead');
+    if (head) { head.innerHTML = dlHeader(); bindDl(head); }
+    document.querySelectorAll('[data-n]').forEach(row => {
+      const n = +row.dataset.n;
+      const badge = row.querySelector('.dl');
+      if (!badge) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = dlBadge(n);
+      badge.replaceWith(tmp.firstChild);
+      bindDl(row);
+    });
+  }
+  window.BADR_DL = function (st) {
+    if (!st) return;
+    Object.assign(DL, st);
+    DL.state = st.state || {};
+    DL.progress = st.progress || {};
+    refreshDl();
+  };
+  window.BADR_DL_NEEDED = function (n) {
+    if (!DL.state) DL.state = {};
+    DL.state[n] = 'downloading';
+    refreshDl();
+  };
+
   UI.V.listen = function () {
     UI.setBar('التلاوة', { back: true });
     if (A.available === false) {
@@ -241,25 +317,25 @@
       return;
     }
     const last = UI.settings().lastAudio || 0;
-    let html = '<div class="card"><div class="spread"><div><div class="tiny muted">القارئ</div>' +
-      '<b>مشاري راشد العفاسي</b><div class="small muted">تلاوة مرتّلة كاملة — تعمل بدون إنترنت</div></div>' +
-      '<button class="btn gold" id="plAll">▶ تشغيل</button></div></div>';
+    let html = '<div id="dlHead">' + dlHeader() + '</div>';
     if (last) html += '<div class="card" id="resume"><div class="spread"><div><div class="tiny muted">متابعة الاستماع</div>' +
       '<b>سورة ' + B.esc(B.surah(last).name) + '</b></div><span class="pill">استكمل ›</span></div></div>';
     html += '<div class="list">';
     B.S.quran.surahs.forEach(su => {
       html += '<button class="li" data-n="' + su.n + '"><span class="n">' + B.arNum(su.n) + '</span>' +
         '<span class="t"><b>سورة ' + B.esc(su.name) + '</b><span>' + B.arNum(su.ayahs.length) + ' آية</span></span>' +
-        '<span class="muted">▶</span></button>';
+        dlBadge(su.n) + '</button>';
     });
     html += '</div>';
     UI.view.innerHTML = html;
-    UI.view.querySelector('#plAll').onclick = () => play(last || 1);
+    bindDl(UI.view);
     const r = UI.view.querySelector('#resume');
     if (r) r.onclick = () => play(last);
     UI.view.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
-      play(+b.dataset.n);
-      UI.go('#/read/' + b.dataset.n);
+      const n = +b.dataset.n;
+      if (DL.state[n] && DL.state[n] !== 'done') { nativeDl('one', n); return; }
+      play(n);
+      UI.go('#/read/' + n);
     });
   };
 
