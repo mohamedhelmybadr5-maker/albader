@@ -66,7 +66,15 @@
     const url = DATA + name;
     /* داخل التطبيق (file://) قد لا يعمل fetch مع الملفات المحلية — نستخدم XHR */
     if (location.protocol === 'file:') {
-      const t = await xhrJson(url);
+      let t;
+      try {
+        t = await xhrJson(url);
+      } catch (e) {
+        /* احتياط: بعض نسخ WebView تسمح بـfetch ولا تسمح بـXHR على file:// */
+        const r = await fetch(url);
+        if (!r.ok) throw e;
+        t = await r.text();
+      }
       if (onEach) onEach();
       return JSON.parse(t);
     }
