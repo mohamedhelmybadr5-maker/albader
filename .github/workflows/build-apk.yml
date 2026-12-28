@@ -8,6 +8,10 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.ALBADER_STORE_PASSWORD }}
+      KEY_PASS: ${{ secrets.ALBADER_KEY_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ALBADER_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@v4
 
